@@ -1,0 +1,80 @@
+generator client {
+    provider = "prisma-client-js"
+}
+
+datasource db {
+    provider = "postgresql"
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  username     String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  personality   Personality? 
+  quizResponses QuizResponse[]
+  generatedPosts GeneratedPost[]
+
+  @@index([email])
+  @@index([username])
+}
+
+model Personality {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Personality dimensions (1-10 scale)
+  formalityLevel    Int @default(5)  // 1=very casual, 10=very formal
+  humorLevel        Int @default(5)  // 1=serious, 10=very humorous
+  sarcasmLevel      Int @default(5)  // 1=none, 10=very sarcastic
+  emojiUsage        Int @default(5)  // 1=never, 10=heavy
+  verbosityLevel    Int @default(5)  // 1=brief, 10=detailed
+  
+  // Preferences (stored as JSON)
+  interests         String[] @default([])
+  writingStyle      String   @default("neutral")
+  preferredTopics   String[] @default([])
+  avoidTopics       String[] @default([])
+  
+  // AI-generated personality summary
+  personalitySummary String? 
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model QuizResponse {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete:  Cascade)
+  questionId String
+  answer     String
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, questionId])
+  @@index([userId])
+}
+
+model GeneratedPost {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete:  Cascade)
+  
+  content   String
+  platform  String   // twitter, instagram, linkedin, etc.
+  topic     String? 
+  mood      String?
+  
+  isApproved Boolean @default(false)
+  isPosted   Boolean @default(false)
+  
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
+}
