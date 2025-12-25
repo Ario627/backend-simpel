@@ -41,5 +41,27 @@ export async function GET(): Promise<NextResponse<ApiResponse<Personality>>> {
 export async function PATCH(request: NextRequest): Promise<NextResponse<ApiResponse<Personality>>> {
     try {
         const currentUser = await getCurrentUser();
+
+        if(!currentUser) {
+            return NextResponse.json(
+                {success: false, error: 'Unauthorized'},
+                {status: 401}
+            );
+        }
+
+        const body = await request.json();
+        const validate = validateRequest(personalityUpdateSchema, body);
+
+        if(!validate.success) {
+            return NextResponse.json(
+                {success: false, error: validate.error},
+                {status: 400}
+            );
+        }
+
+        const personality = await prisma.personality.update({
+            where: {userId: currentUser.userId},
+            data: validate.data,
+        });
     }
 }
