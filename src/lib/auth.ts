@@ -2,8 +2,6 @@ import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import type { JWTPayload } from "@/types";
-import { string } from "zod";
-import { Rationale } from "next/font/google";
 
 if(!process.env.JWT_SECRET) throw new Error("JWT_SECRET is not defined");
 

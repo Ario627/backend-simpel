@@ -1,20 +1,40 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
+import { getCurrentUser, removeAuthCookie } from "@/lib/auth";
+import { ApiRes, ApiError, withErrorHandler } from "@/lib/api-utils";
 import prisma from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
 import type { ApiResponse, User } from "@/types";
 
-export async function GET(): Promise<NextResponse<ApiResponse<User>>> {
-    try {
-        const currentUser = await getCurrentUser();
-        if(!currentUser) {
-            return NextResponse.json(
-                {success: false, error: 'Unauthorized'},
-                {status: 401}
-            );
-        }
+// ============================================
+// Types
+// ============================================
+interface UserProfile extends User {
+    personality: unknown;
+    _count: {
+        generatedPosts: number;
+        quizResponses: number;
+    };
+}
+
+// ============================================
+// Helper: Ensure user is authenticated
+// ============================================
+async function requireAuth() {
+    const currentUser = await getCurrentUser();
+    if (!currentUser) {
+        throw ApiError.unauthorized("Silakan login terlebih dahulu");
+    }
+    return currentUser;
+}
+
+// ============================================
+// GET /api/auth/profile - Get user profile
+// ============================================
+export async function GET(): Promise<NextResponse<ApiResponse<UserProfile>>> {
+    return withErrorHandler(async () => {
+        const currentUser = await requireAuth();
 
         const user = await prisma.user.findUnique({
-            where: {id: currentUser.userId},
+            where: { id: currentUser.userId },
             select: {
                 id: true,
                 email: true,
@@ -25,54 +45,34 @@ export async function GET(): Promise<NextResponse<ApiResponse<User>>> {
                     select: {
                         generatedPosts: true,
                         quizResponses: true,
-                    }
-                }
-            }
+                    },
+                },
+            },
         });
 
-        if(!user) {
-            return NextResponse.json(
-                {success: false, error: 'User not found'},
-                {status: 404}
-            )
+        if (!user) {
+            throw ApiError.notFound("User tidak ditemukan");
         }
 
-        return NextResponse.json(
-            {success:  true, data: user as unknown as User},
-        );
-    } catch(error) {
-        console.error('Profile Fetch Error:', error);
-        return NextResponse.json(
-            {success: false, error: 'Internal Server Error'},
-            {status: 500}
-        );
-    }
+        return ApiRes.success(user as UserProfile);
+    }, "GetProfile");
 }
 
-
+// ============================================
+// DELETE /api/auth/profile - Delete user account
+// ============================================
 export async function DELETE(): Promise<NextResponse<ApiResponse>> {
-    try {
-        const currentUser = await getCurrentUser();
+    return withErrorHandler(async () => {
+        const currentUser = await requireAuth();
 
-        if(!currentUser) {
-            return NextResponse.json(
-                {success: false, error: 'Unauthorized'},
-                {status: 401}
-            );
-        }
-
+        // Delete user (cascade will handle related records)
         await prisma.user.delete({
-            where: {id: currentUser.userId}
+            where: { id: currentUser.userId },
         });
 
-        return NextResponse.json(
-            {success: true, message: 'User profile deleted successfully'},
-        );
-    } catch(error) {
-        console.error('Profile Deletion Error:', error);
-        return NextResponse.json(
-            {success: false, error: 'Internal Server Error'},
-            {status: 500}
-        );
-    }
+        // Clear auth cookie
+        await removeAuthCookie();
+
+        return ApiRes.success(undefined, "Akun berhasil dihapus");
+    }, "DeleteProfile");
 }
