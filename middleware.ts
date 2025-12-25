@@ -1,1 +1,1 @@
-export { middleware, config } from "./src/proxyy";
+export { middleware, config } from "./src/proxy";
