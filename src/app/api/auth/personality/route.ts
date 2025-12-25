@@ -52,7 +52,7 @@ export async function PATCH(request: NextRequest): Promise<NextResponse<ApiRespo
         const body = await request.json();
         const validate = validateRequest(personalityUpdateSchema, body);
 
-        if(!validate.success) {
+        if(!validate.success || !validate.data) {
             return NextResponse.json(
                 {success: false, error: validate.error},
                 {status: 400}
@@ -63,5 +63,31 @@ export async function PATCH(request: NextRequest): Promise<NextResponse<ApiRespo
             where: {userId: currentUser.userId},
             data: validate.data,
         });
+
+        if(
+            validate.data?.formalityLevel ||
+            validate.data?.humorLevel ||
+            validate.data?.writingStyle
+        ) {
+            const summary = await generatePersonalitySummary(personality as Personality)
+            await prisma.personality.update({
+                where: {userId: currentUser.userId},
+                data: {personalitySummary: summary}
+            });
+        }
+
+        return NextResponse.json(
+            {
+                success: true,
+                data: personality as Personality,
+                message: 'Personality profile updated'
+            }
+        )
+    } catch (error) {
+        console.error('Update personality error: ', error);
+        return NextResponse.json(
+            {success: false, error: 'Internal server errro'},
+            {status: 500}
+        )
     }
 }
