@@ -27,7 +27,7 @@ export interface Personality {
 export interface QuizQuestion {
     id: string;
     question: string;
-    type: 'sclae' | 'multiple' | 'text';
+    type: 'scale' | 'multiple' | 'text';
     options?: string[];
     dimension?: keyof Personality; 
 }
