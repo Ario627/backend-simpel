@@ -80,7 +80,7 @@ async function handleAuthGuard(request: NextRequest) {
     return response;
 }
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
     return handleAuthGuard(request);
 }
 

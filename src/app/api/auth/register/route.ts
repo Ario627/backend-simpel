@@ -80,3 +80,10 @@ export async function POST(request: NextRequest): Promise<NextResponse<ApiRespon
         )
     }
 }
+
+export async function GET() {
+    return NextResponse.json(
+        {error: 'Method Not Allowed'},
+        {status: 405}
+    )
+}
