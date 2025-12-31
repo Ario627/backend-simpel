@@ -1,13 +1,13 @@
 import { getTransporter } from "./trasnporter";
-import { getEmailTemplate, type EmailTemplateType } from "./templates";
-import { encrypt, generateFingerprint } from "../crypto";
+import { getEmailTemplate, type EmailTemplateType, type TemplateData } from "./templates";
+import { encrypt, generateFingerprint, maskEmail } from "../crypto";
 import redis from "../redis";
 
 
-interface sendEmailOptins {
+interface sendEmailOptins<T extends keyof TemplateData> {
   to: string;
-  template: EmailTemplateType;
-  data: Record<string, unknown>;
+  template: T;
+  data: TemplateData[T];
   userId?: string;
 }
 
@@ -17,11 +17,32 @@ interface sendEmailResult {
   error?: string;
 }
 
-export async function sendEmail(options: sendEmailOptins): Promise<sendEmailResult> {
+const email_limit = parseInt(process.env.EMAIL_DAILY_LIMIT || '10', 10);
+
+export async function sendEmail<T extends keyof TemplateData>(options: sendEmailOptins<T>): Promise<sendEmailResult> {
   const { to, template, data, userId } = options;
 
   try {
-    const emailContent = getEmailTemplate(template, data as never);
+    if (!to || !to.includes('@')) {
+      throw new Error('Invalid email address');
+    }
+
+    if (userId) {
+      const today = new Date().toISOString().split('T')[0];
+      const key = `email_sent: ${userId}: ${today}`;
+
+      const currentUser = await redis.get(key);
+      if (currentUser && parseInt(currentUser) >= email_limit) {
+        console.warn(`Rate limiting email for user ${userId} to ${to}`);
+
+        return {
+          success: false,
+          error: 'Daily email limit reached',
+        };
+      }
+    }
+
+    const emailContent = getEmailTemplate(template, data);
     const transporter = getTransporter();
 
     const result = await transporter.sendMail({
@@ -32,12 +53,12 @@ export async function sendEmail(options: sendEmailOptins): Promise<sendEmailResu
       html: emailContent.html,
       headers: {
         'X-Priority': '1',
-        'X-Mailer': 'Anti-Social-Media',
+        'X-Mailer': 'Anti-Social-Media-System1',
         'X-Entity-Ref-ID': userId || 'anonymous',
       },
     });
 
-    console.log(`Email sent to ${to}: ${result.messageId}`);
+    console.log(`Email sent to ${maskEmail(to)}: ID ${result.messageId}`);
 
     if (userId) {
       await redis.incr(`email_sent: ${userId}: ${new Date().toISOString().split('T')[0]}`);
@@ -86,7 +107,7 @@ export async function sendOTPEmail(
   type: 'verify' | 'login' | 'reset',
   clientInfo: { ip: string; userAgent: string }
 ): Promise<sendEmailResult> {
-  const expireIn = parseInt(process.env.OTP_EXPIRY_MINUTES || '10', 10);
+  const expiresIn = parseInt(process.env.OTP_EXPIRY_MINUTES || '10', 10);
 
   const templateMap = {
     verify: 'otp_verify',
@@ -94,26 +115,32 @@ export async function sendOTPEmail(
     reset: 'otp_reset',
   } as const;
 
-  const template = templateMap[type];
+  const template = templateMap[type]
 
-  let data: Record<string, unknown> = {
-    code,
-    username,
-    expireIn
-  }
 
   if (type === 'login') {
-    data = {
-      ...data,
-      ip: clientInfo.ip,
-      device: parseUserAgent(clientInfo.userAgent)
-    }
+    return sendEmail({
+      to,
+      template,
+      data: {
+        code,
+        username,
+        expiresIn,
+        ip: clientInfo.ip,
+        device: parseUserAgent(clientInfo.userAgent),
+      },
+      userId
+    })
   }
 
   return sendEmail({
     to,
     template,
-    data,
+    data: {
+      code,
+      username,
+      expiresIn,
+    },
     userId
   })
 }
@@ -132,7 +159,8 @@ export async function sendSecurityAlert(
       username,
       action,
       ip: clientInfo.ip,
-      device: parseUserAgent(clientInfo.userAgent)
+      device: parseUserAgent(clientInfo.userAgent),
+      time: new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })
     },
     userId,
   });
